@@ -2,7 +2,7 @@
 #include <string>
 #include <sstream>
 using namespace std;
-#include "QalamUT.cpp"
+#include "QalamUT.hpp"
 
 void process_command(QalamUT &app)
 {

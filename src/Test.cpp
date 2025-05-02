@@ -1,147 +1,243 @@
-// src/Test.cpp
+#include "Test.hpp"
 #include <iostream>
 #include <iomanip>
-#include <vector>
-#include <map>
 #include <set>
 #include <algorithm>
-#include <string>
-using namespace std;
-#include "Question.cpp"
-#include "TestTemplate.cpp"
-struct Stats{int corrects=0,incorrects=0,blanks=0;double score()const{
-    int t=corrects+incorrects+blanks;return t?double(corrects)/t*100:0;}};
-bool questionSort(const Question* a,const Question* b){
-    int pa=a->calculatePriority(),pb=b->calculatePriority();
-    if(pa!=pb) return pa>pb;
-    return a->getText()<b->getText();
+#include <sstream>
+
+double Stats::score() const {
+    int total = corrects + incorrects + blanks;
+    return total ? (double)corrects / total * 100 : 0.0;
 }
-class Test {
-public:
-    Test(vector<Question>*bank,string n,TestTemplate*tmpl=nullptr):name(move(n)){
-        const int EASY=3,MEDIUM=2,HARD=1;
-        if(tmpl){
-            for(auto& qt:tmpl->getTemplates()){
-                vector<Question*>f;
-                for(auto&q:*bank)if(q.getDifficulty()==qt.difficulty&&q.getSubject()==qt.subject)f.push_back(&q);
-                sort(f.begin(),f.end(),questionSort);
-                for(int i=0;i<min((int)f.size(),qt.count);++i)questions.push_back(f[i]);
-            }
-        }else{
-            set<string>subs;
-            for(auto&q:*bank)subs.insert(q.getSubject());
-            map<string,int>sc;
-            for(auto&sub:subs)sc[sub]=0;
-            for(auto&q:*bank)
-                for(int a:q.getAnswers())if(a==q.getCorrect())sc[q.getSubject()]++;
-            vector<pair<string,int>>vec(sc.begin(),sc.end());
-            sort(vec.begin(),vec.end(),[](auto&a,auto&b){
-                return a.second==b.second? a.first<b.first : a.second<b.second;});
-            string spec;
-            if(vec.size()>=2){
-                spec=vec[0].first+":easy:3 "+vec[0].first+":medium:2 "+vec[0].first+":hard:1 "
-                    +vec[1].first+":easy:2 "+vec[1].first+":medium:1 "+vec[1].first+":hard:1";
-            }
-            TestTemplate at(name,spec);
-            for(auto& qt:at.getTemplates()){
-                vector<Question*>f;
-                for(auto&q:*bank)if(q.getDifficulty()==qt.difficulty&&q.getSubject()==qt.subject)f.push_back(&q);
-                sort(f.begin(),f.end(),questionSort);
-                for(int i=0;i<min((int)f.size(),qt.count);++i)questions.push_back(f[i]);
+
+static bool questionSort(const Question* a, const Question* b) {
+    int pa = a->calculatePriority();
+    int pb = b->calculatePriority();
+    if (pa != pb) return pa > pb;
+    return a->getText() < b->getText();
+}
+
+Test::Test(vector<Question>* bank, string name, TestTemplate* tmpl)
+    : name(move(name)) {
+    if (tmpl) {
+        for (const auto& qt : tmpl->getTemplates()) {
+            vector<Question*> filtered = filterQuestions(bank, qt.difficulty, qt.subject);
+            sort(filtered.begin(), filtered.end(), questionSort);
+            for (int i = 0; i < min(qt.count, (int)filtered.size()); ++i) {
+                questions.push_back(filtered[i]);
             }
         }
-        sort(questions.begin(),questions.end(),[](Question*a,Question*b){
-            if(a->getSubject()!=b->getSubject())return a->getSubject()<b->getSubject();
-            return a->getText()<b->getText();
-        });
-    }
-    void attend(){
-        cout<<name<<":\n\n";
-        vector<pair<Question*,int>>ua;
-        map<Question*,int>cur;
-        int idx=1;
-        for(auto* q:questions){
-            cout<<idx++<<") "<<q->getText()<<"\n";
-            for(int j=0;j<4;++j){
-                cout<<"    "<<j+1<<". "<<q->getOptions()[j];
-                if(cur[q]==j+1)cout<<" <-";
-                cout<<"\n";
+    } else {
+        vector<string> subjects = getSubjects(bank);
+        map<string, double> subjectScores;
+        for (const auto& sub : subjects) {
+            double correct = 0, total = 0;
+            for (const auto& q : *bank) {
+                if (q.getSubject() == sub) {
+                    for (int ans : q.getAnswers()) {
+                        if (ans == q.getCorrect()) correct++;
+                        total++;
+                    }
+                }
             }
-            cout<<"Your answer: ";
-            string in;getline(cin,in);
-            if(in=="previous"&&!ua.empty()){
-                ua.back().first->replaceLastAnswer(0);
-                ua.pop_back();
-                --idx;
+            subjectScores[sub] = total ? correct / total : 0;
+        }
+        vector<pair<string, double>> sortedSubjects(subjectScores.begin(), subjectScores.end());
+        sort(sortedSubjects.begin(), sortedSubjects.end(), [](const auto& a, const auto& b) {
+            return a.second == b.second ? a.first < b.first : a.second < b.second;
+        });
+        string spec;
+        if (sortedSubjects.size() >= 2) {
+            spec = sortedSubjects[0].first + ":easy:3 " + sortedSubjects[0].first + ":medium:2 " + sortedSubjects[0].first + ":hard:1 "
+                 + sortedSubjects[1].first + ":easy:2 " + sortedSubjects[1].first + ":medium:1 " + sortedSubjects[1].first + ":hard:1";
+        } else if (sortedSubjects.size() == 1) {
+            spec = sortedSubjects[0].first + ":easy:5 " + sortedSubjects[0].first + ":medium:3 " + sortedSubjects[0].first + ":hard:2";
+        }
+        TestTemplate autoTemp(this->name, spec);
+        for (const auto& qt : autoTemp.getTemplates()) {
+            vector<Question*> filtered = filterQuestions(bank, qt.difficulty, qt.subject);
+            sort(filtered.begin(), filtered.end(), questionSort);
+            for (int i = 0; i < min(qt.count, (int)filtered.size()); ++i) {
+                questions.push_back(filtered[i]);
+            }
+        }
+    }
+
+    sort(questions.begin(), questions.end(), [](Question* a, Question* b) {
+        if (a->getSubject() != b->getSubject()) return a->getSubject() < b->getSubject();
+        return a->getText() < b->getText();
+    });
+}
+
+void Test::attend() {
+    cout << name << ":\n\n";
+    auto it = questions.begin();
+    int i = 1;
+    map<Question*, int> current;
+    userAnswers.clear();
+
+    while (it != questions.end()) {
+        Question* q = *it;
+        cout << i << ") " << q->getText() << "\n";
+        const auto& opts = q->getOptions();
+        for (int j = 0; j < 4; ++j) {
+            cout << "    " << j + 1 << ". " << opts[j];
+            if (current[q] == j + 1) cout << " <-";
+            cout << "\n";
+        }
+
+        cout << "Your answer: ";
+        string input;
+        while (true) {
+            getline(cin, input);
+            if (input == "previous") break;
+            if (input.empty() || (input >= "1" && input <= "4")) break;
+            cout << "Invalid answer, please try again.\nYour answer: ";
+        }
+
+        if (input == "previous") {
+            if (it == questions.begin()) {
+                cout << "Invalid answer, please try again.\nYour answer: ";
                 continue;
             }
-            int a=in.empty()?0:stoi(in);
-            cur[q]=a;
-            q->addAnswer(a);
-            ua.emplace_back(q,a);
-            cout<<"\n";
+            --it;
+            --i;
+            userAnswers.pop_back();
+            continue;
         }
-        userAnswers=move(ua);
-        cout<<"Finished "<<name<<".\n\n";
+
+        int ans = input.empty() ? 0 : stoi(input);
+        current[q] = ans;
+        userAnswers.emplace_back(q, ans);
+        q->addAnswer(ans);
+        cout << "\n";
+        ++it;
+        ++i;
     }
-    void reportTest(const string&tn)const{
-        cout<<"Results for "<<tn<<":\n";
-        map<string,Stats>mp;Stats tot;
-        for(auto&p:userAnswers){
-            auto&s=mp[p.first->getSubject()];
-            if(p.second==p.first->getCorrect())s.corrects++;
-            else if(p.second==0)s.blanks++;
+
+    cout << "Finished " << name << ".\n\n";
+}
+
+void Test::reportTest(const string& testName) const {
+    cout << "Results for " << testName << ":\n";
+    set<string> subjects;
+    for (const auto& p : userAnswers)
+        subjects.insert(p.first->getSubject());
+    vector<string> sortedSubjects(subjects.begin(), subjects.end());
+    sort(sortedSubjects.begin(), sortedSubjects.end());
+
+    Stats total;
+    for (const auto& subject : sortedSubjects) {
+        vector<pair<Question*, int>> filtered;
+        for (const auto& p : userAnswers)
+            if (p.first->getSubject() == subject)
+                filtered.push_back(p);
+        Stats stats = calculateTestStats(filtered);
+        cout << subject << ": " << stats.corrects << " corrects, "
+             << stats.incorrects << " incorrects and " << stats.blanks
+             << " blanks. Score: " << fixed << setprecision(3)
+             << stats.score() << "%.\n";
+        total.corrects += stats.corrects;
+        total.incorrects += stats.incorrects;
+        total.blanks += stats.blanks;
+    }
+
+    cout << "Total results: " << total.corrects << " corrects, "
+         << total.incorrects << " incorrects and " << total.blanks << " blanks.\n";
+    cout << "Total score: " << fixed << setprecision(3) << total.score() << "%.\n";
+}
+
+void Test::reportAll() const {
+    cout << "Total report:\n";
+    map<string, Stats> bySubject;
+    Stats total;
+    for (auto* q : questions) {
+        for (int a : q->getAnswers()) {
+            Stats& s = bySubject[q->getSubject()];
+            if (a == q->getCorrect()) s.corrects++;
+            else if (a == 0) s.blanks++;
             else s.incorrects++;
         }
-        for(auto&kv:mp){
-            auto&s=kv.second;
-            cout<<kv.first<<": "<<s.corrects<<" corrects, "<<s.incorrects<<" incorrects and "<<s.blanks
-                <<" blanks. Score: "<<fixed<<setprecision(3)<<s.score()<<"%.\n";
-            tot.corrects+=s.corrects; tot.incorrects+=s.incorrects; tot.blanks+=s.blanks;
-        }
-        cout<<"Total results: "<<tot.corrects<<" corrects, "<<tot.incorrects<<" incorrects and "<<tot.blanks<<" blanks.\n";
-        cout<<"Total score: "<<fixed<<setprecision(3)<<tot.score()<<"%.\n";
     }
-    void reportAll()const{
-        cout<<"Total report:\n";
-        map<string,Stats>mp;Stats tot;
-        for(auto*q:questions)
-            for(int a:q->getAnswers()){
-                auto&s=mp[q->getSubject()];
-                if(a==q->getCorrect())s.corrects++;
-                else if(a==0)s.blanks++;
-                else s.incorrects++;
-            }
-        for(auto&kv:mp){
-            auto&s=kv.second;
-            cout<<kv.first<<": "<<s.corrects<<" corrects, "<<s.incorrects<<" incorrects and "<<s.blanks
-                <<" blanks. Score: "<<fixed<<setprecision(3)<<s.score()<<"%.\n";
-            tot.corrects+=s.corrects; tot.incorrects+=s.incorrects; tot.blanks+=s.blanks;
-        }
-        cout<<"Total results: "<<tot.corrects<<" corrects, "<<tot.incorrects<<" incorrects and "<<tot.blanks<<" blanks.\n";
-        cout<<"Total score: "<<fixed<<setprecision(3)<<tot.score()<<"%.\n";
+    for (const auto& [subj, s] : bySubject) {
+        cout << subj << ": " << s.corrects << " corrects, " << s.incorrects
+             << " incorrects and " << s.blanks << " blanks. Score: "
+             << fixed << setprecision(3) << s.score() << "%.\n";
+        total.corrects += s.corrects;
+        total.incorrects += s.incorrects;
+        total.blanks += s.blanks;
     }
-    void reportTests()const{
-        cout<<"Results per attended tests:\n";
-        for(auto*t:attended) t->reportTest(t->name);
-    }
-    void reportSubject(const string&s)const{
-        cout<<"Results for "<<s<<":\n";
-        vector<string>d={"easy","medium","hard"};
-        for(auto&dd:d){
-            Stats st;
-            for(auto*q:questions) if(q->getSubject()==s&&q->getDifficulty()==dd)
-                for(int a:q->getAnswers()){
-                    if(a==q->getCorrect())st.corrects++;
-                    else if(a==0)st.blanks++;
-                    else st.incorrects++;
+    cout << "Total results: " << total.corrects << " corrects, "
+         << total.incorrects << " incorrects and " << total.blanks << " blanks.\n";
+    cout << "Total score: " << fixed << setprecision(3) << total.score() << "%.\n";
+}
+
+void Test::reportSubject(const string& subject) const {
+    cout << "Results for " << subject << ":\n";
+    vector<string> diffs = {"easy", "medium", "hard"};
+    Stats total;
+    for (const auto& d : diffs) {
+        Stats s;
+        for (auto* q : questions) {
+            if (q->getSubject() == subject && q->getDifficulty() == d) {
+                for (int a : q->getAnswers()) {
+                    if (a == q->getCorrect()) s.corrects++;
+                    else if (a == 0) s.blanks++;
+                    else s.incorrects++;
                 }
-            string cap=dd; cap[0]=toupper(cap[0]);
-            cout<<cap<<": "<<st.corrects<<" corrects, "<<st.incorrects<<" incorrects and "<<st.blanks<<" blanks.\n";
+            }
+        }
+        string diffLabel = d;
+        diffLabel[0] = toupper(diffLabel[0]);
+        cout << diffLabel << ": " << s.corrects << " corrects, "
+             << s.incorrects << " incorrects and " << s.blanks << " blanks.\n";
+        total.corrects += s.corrects;
+        total.incorrects += s.incorrects;
+        total.blanks += s.blanks;
+    }
+    cout << "Total score: " << fixed << setprecision(3) << total.score() << "%.\n";
+}
+
+string Test::getName() const {
+    return name;
+}
+
+vector<Question*> Test::filterQuestions(vector<Question>* bank, const string& diff, const string& subj) const {
+    vector<Question*> result;
+    for (auto& q : *bank) {
+        if (q.getDifficulty() == diff && q.getSubject() == subj) {
+            result.push_back(&q);
         }
     }
-    string name;
-    vector<Question*> questions;
-    vector<pair<Question*,int>> userAnswers;
-    vector<Test*> attended;
-};
+    return result;
+}
+
+vector<string> Test::getSubjects(const vector<Question>* bank) const {
+    set<string> subjSet;
+    for (const auto& q : *bank) {
+        subjSet.insert(q.getSubject());
+    }
+    return vector<string>(subjSet.begin(), subjSet.end());
+}
+
+Stats Test::calculateGlobalStats(const vector<Question*>& questions) const {
+    Stats stats;
+    for (const auto& q : questions) {
+        for (int ans : q->getAnswers()) {
+            if (ans == q->getCorrect()) stats.corrects++;
+            else if (ans == 0) stats.blanks++;
+            else stats.incorrects++;
+        }
+    }
+    return stats;
+}
+
+Stats Test::calculateTestStats(const vector<pair<Question*, int>>& answers) const {
+    Stats stats;
+    for (const auto& [q, ans] : answers) {
+        if (ans == q->getCorrect()) stats.corrects++;
+        else if (ans == 0) stats.blanks++;
+        else stats.incorrects++;
+    }
+    return stats;
+}

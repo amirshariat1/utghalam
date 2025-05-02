@@ -1,32 +1,24 @@
-#include <string>
-#include <vector>
-using namespace std;
-class Question {
-public:
-    Question(string q, vector<string> opt, int corr, string diff, string subj)
-        : text(move(q)), options(move(opt)), correct(corr), difficulty(move(diff)), subject(move(subj)) {}
-    int calculatePriority() const {
-        int prio=0;
-        for(int a:answers){
-            if(a==correct) prio-=2;
-            else if(a==0) prio+=1;
-            else prio+=3;
-        }
-        return prio;
+#include "Question.hpp"
+
+Question::Question(string text, vector<string> options, int correct, string difficulty, string subject)
+    : text(move(text)), options(move(options)), correct(correct), difficulty(move(difficulty)), subject(move(subject)) {}
+
+int Question::calculatePriority() const {
+    int prio = 0;
+    for (int a : answers) {
+        if (a == correct) prio -= 2;
+        else if (a == 0) prio += 1;
+        else prio += 3;
     }
-    const string& getText() const{return text;}
-    const string& getSubject() const{return subject;}
-    const string& getDifficulty() const{return difficulty;}
-    const vector<string>& getOptions() const{return options;}
-    int getCorrect() const{return correct;}
-    const vector<int>& getAnswers() const{return answers;}
-    void addAnswer(int a){answers.push_back(a);}
-    void replaceLastAnswer(int a){ if(!answers.empty()) answers.back()=a;}
-private:
-    string text;
-    vector<string> options;
-    int correct;
-    string difficulty;
-    string subject;
-    vector<int> answers;
-};
+    return prio;
+}
+
+const string& Question::getText() const { return text; }
+const string& Question::getSubject() const { return subject; }
+const string& Question::getDifficulty() const { return difficulty; }
+const vector<string>& Question::getOptions() const { return options; }
+int Question::getCorrect() const { return correct; }
+const vector<int>& Question::getAnswers() const { return answers; }
+
+void Question::addAnswer(int answer) { answers.push_back(answer); }
+void Question::replaceLastAnswer(int answer) { if (!answers.empty()) answers.back() = answer; }

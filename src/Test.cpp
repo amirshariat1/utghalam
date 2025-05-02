@@ -41,8 +41,6 @@ public:
             if(vec.size()>=2){
                 spec=vec[0].first+":easy:3 "+vec[0].first+":medium:2 "+vec[0].first+":hard:1 "
                     +vec[1].first+":easy:2 "+vec[1].first+":medium:1 "+vec[1].first+":hard:1";
-            }else if(vec.size()==1){
-                spec=vec[0].first+":easy:5 "+vec[0].first+":medium:3 "+vec[0].first+":hard:2";
             }
             TestTemplate at(name,spec);
             for(auto& qt:at.getTemplates()){

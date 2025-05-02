@@ -3,9 +3,9 @@
 #include <sstream>
 using namespace std;
 #include "QalamUT.cpp"
-int main(int argc, char* argv[]) {
-    if(argc<2){ cout<<"Usage: ./UTGhalam <path_to_questions.csv>\n"; return 1; }
-    QalamUT app(argv[1]);
+
+void process_command(QalamUT &app)
+{
     string line;
     while(getline(cin,line)){
         if(line.empty()) continue;
@@ -34,8 +34,14 @@ int main(int argc, char* argv[]) {
                 getline(rs,subj);
                 if(!subj.empty()&&subj[0]==' ') subj.erase(0,1);
                 app.reportSubject(subj);
-            } else cout<<"Invalid report subcommand.\n";
-        } else cout<<"Invalid command.\n";
+            } 
+        }
     }
+}
+
+
+int main(int argc, char* argv[]) {
+    QalamUT app(argv[1]);
+    process_command(app);
     return 0;
 }
